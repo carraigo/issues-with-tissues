@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.4
+
+**Fixes**
+- **"You're doing that too fast":** opening Chat asked the server for guild chat history every time, and opening it often made the game show this message. It now asks at most once a minute.
+- **"Arrived in your name" in long sessions:** messages waiting through a long fight (sending pauses in combat) were forgotten after two minutes, so when they finally went out and came back they looked like someone posing as you. They're now remembered from when they actually go out.
+
 ## 1.4.3
 
 **Fixes**

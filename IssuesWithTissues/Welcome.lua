@@ -10,6 +10,9 @@ local Welcome = ns.RegisterModule("Welcome", {})
 ns.Welcome = Welcome
 
 Welcome.NOTES = {
+	{ version = "1.4.4", lines = {
+		"Opening Chat often no longer makes the game say \"You're doing that too fast\".",
+	} },
 	{ version = "1.4.3", lines = {
 		"No more \"new version\" nags for builds that aren't out yet. /iwt update now points to CurseForge.",
 	} },

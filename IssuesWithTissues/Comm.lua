@@ -93,6 +93,7 @@ end
 function Comm.Encode(msgType, payload)
 	local body = (ns.PlayerName() or "") .. "\t" .. msgType .. "\t" .. (payload or "")
 	Comm.sent[body] = ns.Now()
+	Comm.lastBody = body
 	if #body + 1 <= Comm.MAX_PACKET then return { "S" .. body } end
 	nextId = (nextId % 9999) + 1
 	local id = tostring(nextId)
@@ -151,6 +152,9 @@ function Comm.Pump()
 	local wait = held == "raid" and Comm.RAID_INTERVAL or Comm.SEND_INTERVAL
 	if item then wait = math.max(wait, #item.packet / Comm.rate) end
 	local refused = item and Comm.Refused(RawSend(item.packet, item.distribution, item.target))
+	-- Remember it from when it actually went out: a packet held through a long fight could
+	-- otherwise come back after the record was swept and look like someone posing as us.
+	if item and not refused and item.body then Comm.sent[item.body] = ns.Now() end
 	if refused then
 		item.tries = (item.tries or 0) + 1
 		Comm.throttled = (Comm.throttled or 0) + 1
@@ -207,7 +211,7 @@ function Comm.Send(msgType, payload, distribution, target)
 		return false
 	end
 	for _, p in ipairs(packets) do
-		Push({ packet = p, distribution = distribution, target = target })
+		Push({ packet = p, distribution = distribution, target = target, body = Comm.lastBody })
 	end
 	Comm.sentCount, Comm.sentBytes = (Comm.sentCount or 0) + 1, (Comm.sentBytes or 0) + #payload
 	Comm.peakQueue = math.max(Comm.peakQueue or 0, Comm.Queued())
