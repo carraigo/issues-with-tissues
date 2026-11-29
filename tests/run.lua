@@ -392,6 +392,20 @@ test("comm: a packet the game refuses for speed is sent again, in order", functi
 	C.immediate, C.sendHook = true, nil
 end)
 
+test("comm: a packet held through a long fight is still known as ours when it goes out", function()
+	local c = W.NewClient(base, "Mem", Guild())
+	local C = c.ns.Comm
+	C.immediate, C.pumping = false, true -- queue without sending yet, as in combat
+	C.Send("ZZ", "hello")
+	local body = next(C.sent)
+	C.sent[body] = C.sent[body] - 600 -- encoded ten minutes ago
+	C.Sweep()
+	eq(C.sent[body], nil, "swept while it waited")
+	C.pumping = false
+	C.Pump()
+	assert(C.sent[body], "recorded again when it went out")
+end)
+
 test("comm: our own packet coming back after a /reload is not called a forgery", function()
 	local c = W.NewClient(base, "Mem", Guild())
 	local C = c.ns.Comm
@@ -2164,6 +2178,7 @@ test("chat: history from the game's server is merged with the saved lines, witho
 	eq(#Chat.View("officer"), 1)
 	eq(#c.env.IwTCharDB.chat.guild, 1, "server messages are shown, not saved")
 	c.ns.UI.Open("Chat")
+	eq(asked, 2, "opening Chat within a minute doesn't ask the server again")
 	eq(#c.env.IwTDB.errors, 0)
 end)
 

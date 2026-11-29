@@ -31,7 +31,16 @@ function Chat.Stream(channel)
 end
 
 -- Ask the server for recent messages; CLUB_MESSAGE_HISTORY_RECEIVED says when they are in.
+-- The server answers asks that come too quickly with "You're doing that too fast" (opening
+-- Chat often asked every time), so it asks at most once a minute; what's in is read anyway.
+Chat.SERVER_COOLDOWN = 60
 function Chat.RequestServer()
+	local now = (GetTime and GetTime()) or ns.Now()
+	if Chat.askedServer and now - Chat.askedServer < Chat.SERVER_COOLDOWN then
+		Chat.ReadServer()
+		return
+	end
+	Chat.askedServer = now
 	for _, ch in ipairs(Chat.CHANNELS) do
 		local ok, err = pcall(function()
 			local clubId, streamId = Chat.Stream(ch)
