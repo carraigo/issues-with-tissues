@@ -267,18 +267,25 @@ end
 -- The game can send several roster updates a second (more while the guild window is open).
 -- Scan at most once per SCAN_GAP seconds: the first at once, then one more after the gap for
 -- anything that came in meanwhile. (Without GetTime, as in tests, every update scans.)
+-- While the addon's window is closed nothing shows the roster live, so it waits longer.
 Roster.SCAN_GAP = 1
+Roster.SCAN_GAP_CLOSED = 5
+function Roster.ScanGap()
+	local w = ns.UI and ns.UI.window
+	return (w and w:IsShown()) and Roster.SCAN_GAP or Roster.SCAN_GAP_CLOSED
+end
 local lastScan, scanWaiting = nil, false
 function Roster.ScanSoon()
 	local now = GetTime and GetTime()
 	if not now then return Roster.Scan() end
 	if scanWaiting then return end
-	if not lastScan or now - lastScan >= Roster.SCAN_GAP then
+	local gap = Roster.ScanGap()
+	if not lastScan or now - lastScan >= gap then
 		lastScan = now
 		return Roster.Scan()
 	end
 	scanWaiting = true
-	ns.After(Roster.SCAN_GAP - (now - lastScan), function()
+	ns.After(gap - (now - lastScan), function()
 		scanWaiting = false
 		lastScan = GetTime()
 		Roster.Scan()

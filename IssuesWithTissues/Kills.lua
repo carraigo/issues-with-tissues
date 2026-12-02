@@ -157,30 +157,80 @@ function Kills.WeekLeader(week)
 	return best
 end
 
--- The best seen this week (or `week`) is remembered, so the winner can go in the guild news
--- once the week is over. Run when kills records change and at login.
+-- Each week's best is remembered on this PC (IwTDB.weekWinners, this week and the KEEP_WEEKS
+-- before it), so Home can show last week's winner, the guild news can name the winner once the
+-- week is over, and the website can list past winners.
+Kills.KEEP_WEEKS = 4
+
+function Kills.Winners()
+	local db = ns.db
+	if type(db.weekWinners) ~= "table" then
+		db.weekWinners = {}
+		-- 1.4 kept only the week's best (and 1.5.0 betas last week's too)
+		for _, b in ipairs({ db.lastWeekBest or false, db.weekBest or false }) do
+			if type(b) == "table" and b.week and b.who then
+				db.weekWinners[#db.weekWinners + 1] = { week = b.week, who = b.who, gain = b.gain or 0, told = b.told }
+			end
+		end
+		db.weekBest, db.lastWeekBest = nil, nil
+	end
+	return db.weekWinners
+end
+
+local function Entry(week)
+	for _, e in ipairs(Kills.Winners()) do if e.week == week then return e end end
+end
+
+-- Remember the best seen for this week (or `week`). Run when kills records change and at login.
 function Kills.TrackWeek(week)
-	week = week or Kills.Week()
-	local best, db = Kills.WeekLeader(week), ns.db
-	if best and (not db.weekBest or db.weekBest.week ~= week or best.gain >= db.weekBest.gain) then
-		db.weekBest = { week = week, who = best.who, gain = best.gain }
+	local now = Kills.Week()
+	week = week or now
+	local best = Kills.WeekLeader(week)
+	if not best or week < now - Kills.KEEP_WEEKS then return best end
+	local e = Entry(week)
+	if not e then
+		local list = Kills.Winners()
+		list[#list + 1] = { week = week, who = best.who, gain = best.gain }
+		table.sort(list, function(a, b) return a.week > b.week end)
+		for k = #list, 1, -1 do
+			if list[k].week < now - Kills.KEEP_WEEKS then table.remove(list, k) end
+		end
+	elseif best.gain > e.gain or (best.gain == e.gain and best.who == e.who) then
+		e.who, e.gain = best.who, best.gain
 	end
 	return best
 end
 
--- A new week: last week's winner goes in the guild news (once).
-function Kills.CloseWeek()
-	local db, week = ns.db, Kills.Week()
-	local b = db.weekBest
-	if b and b.week < week and not b.told then
-		b.told = true
-		if ns.News then
-			ns.News.Add("week", b.who, string.format("%s was Tissue Issuer of the Week with %s kills",
-				ns.Roster.DisplayName(b.who), Kills.Format(b.gain)), { gain = b.gain })
-		end
-		return true
+-- Last week's winner { who, gain }, or nil when this PC didn't see last week's numbers.
+function Kills.LastWeek()
+	return Entry(Kills.Week() - 1)
+end
+
+-- Winners of finished weeks, newest first: { week, who, gain }.
+function Kills.PastWinners()
+	local out, now = {}, Kills.Week()
+	for _, e in ipairs(Kills.Winners()) do
+		if e.week < now then out[#out + 1] = e end
 	end
-	return false
+	table.sort(out, function(a, b) return a.week > b.week end)
+	return out
+end
+
+-- Finished weeks whose winner hasn't been in the guild news yet go in now (once each).
+function Kills.CloseWeek()
+	local now, told = Kills.Week(), false
+	local past = Kills.PastWinners()
+	for k = #past, 1, -1 do -- oldest first, so the news reads in order
+		local b = past[k]
+		if b.week < now and not b.told then
+			b.told, told = true, true
+			if ns.News then
+				ns.News.Add("week", b.who, string.format("%s was Tissue Issuer of the Week with %s kills",
+					ns.Roster.DisplayName(b.who), Kills.Format(b.gain)), { gain = b.gain })
+			end
+		end
+	end
+	return told
 end
 
 -- After each fight (and new honorable kills), share the new numbers.

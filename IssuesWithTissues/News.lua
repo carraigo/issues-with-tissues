@@ -160,6 +160,48 @@ function News.Lines(max)
 end
 
 ---------------------------------------------------------------------------
+-- "Since you were last on": what happened while this character was logged out (Home).
+---------------------------------------------------------------------------
+News.AWAY_MIN = 3600 -- shorter breaks (a /reload, a quick relog) don't count
+local WORDS = { join = { "joined", "joined" }, leave = { "left", "left" }, ["60"] = { "hit 60", "hit 60" },
+	promote = { "promotion", "promotions" }, got = { "wish came true", "wishes came true" } }
+local ORDER = { "join", "leave", "60", "promote", "got" }
+
+function News.Since()
+	return News.lastOn
+end
+
+-- "2 joined, 1 hit 60, 1 new poll", "all quiet", or nil when not away long (or never on before).
+function News.SinceText(now)
+	now = now or ns.Now()
+	local since = News.lastOn
+	if not since or now - since < News.AWAY_MIN then return nil end
+	local counts = {}
+	for _, e in ipairs(DB()) do
+		if e.t >= since and WORDS[e.kind] then counts[e.kind] = (counts[e.kind] or 0) + 1 end
+	end
+	local parts = {}
+	for _, k in ipairs(ORDER) do
+		local n = counts[k]
+		if n then parts[#parts + 1] = n .. " " .. WORDS[k][n == 1 and 1 or 2] end
+	end
+	local polls = 0
+	for _, data, rec in ns.Sync.Each("polls") do
+		local p = ns.Polls.Decode(data)
+		if p and p.closes > now and (rec.rev or 0) >= since then polls = polls + 1 end
+	end
+	if polls > 0 then parts[#parts + 1] = polls .. (polls == 1 and " new poll" or " new polls") end
+	return #parts > 0 and table.concat(parts, ", ") or "all quiet", since
+end
+
+-- Remember when this character logs out; at login the last time is kept for this session.
+function News:OnLogin()
+	DB()
+	News.lastOn = tonumber(ns.char.lastLogout)
+end
+pcall(ns.On, "PLAYER_LOGOUT", function() if ns.char then ns.char.lastLogout = ns.Now() end end)
+
+---------------------------------------------------------------------------
 -- Home > Guild news: the last month, newest first.
 ---------------------------------------------------------------------------
 News.KINDS = { join = "Joined", leave = "Left", ["60"] = "Level 60", promote = "Promoted", week = "Top issuer", got = "Wishes" }
@@ -222,7 +264,3 @@ local function Build(panel)
 end
 ns.UI.AddPage("Home", "Guild news", Build, { order = 30 })
 ns.Listen("NEWS_CHANGED", function() News.Refresh() end)
-
-function News:OnLogin()
-	DB()
-end

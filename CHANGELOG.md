@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.0
+
+**Features**
+- **Last week's Tissue Issuer on Home:** under this week's leader, Home shows who won last week and with how many kills. The last four weeks' winners are remembered (the website lists them too), and a winner reaches the guild news even when the new week's kills arrive first.
+- **Other characters on the roster:** anyone with a linked main or alts has a + by their name. Click it and their other characters open underneath: level, class, professions and when each was last on, with their main marked. Right-click one to whisper or invite that character.
+- **Since you were last on:** after a break of an hour or more, Home's news starts with what happened meanwhile: who joined, left, hit 60 or was promoted, wishes that came true, and new polls.
+- **Need more (Quests > Need more):** ask the guild for "1 healer for UBRS" (or `/iwt need ubrs 1 healer`). Guildmates at the right level, and attuned for Ony, MC and BWL, who aren't in a dungeon or raid get a line in chat with a sound. Asks from the last half hour are listed; click one to whisper. Can be turned off in Settings.
+- **Raid builder (officers and Guild Master):** Members > Raid builder puts a 10, 20, 25 or 40-player raid together from guildmates at level 55 or more. Click a name to add them, right-click to change their role (tank, healer or DPS); the role is remembered for next time. Each name shows their raid attunements (orange where they're already saved). How many tanks and healers each size wants can be changed; the page shows what's still missing and the raid's classes. Line-ups can be saved by name ("Ony Tuesday") and opened again, Invite line-up invites everyone online (making the group a raid as it goes), and Copy gives the line-up to paste into chat or Discord. It's kept on your PC and never sent to the guild.
+- **Colour-blind friendly raid marks:** a setting that shows attunements with a tick and in blue, and missing ones in darker grey.
+
+**Performance**
+- **Item names:** the addon only listens for the game's item info while it's waiting for a name (it fired hundreds of times at login).
+- **Roster:** while the window is closed, roster changes are read at most every 5 seconds instead of every second.
+
+**Other**
+- What's new: officer-only lines are shown to officers and the Guild Master only, and the card points to CurseForge for the full list.
+
 ## 1.4.4
 
 **Fixes**
