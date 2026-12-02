@@ -7,21 +7,43 @@ local _, ns = ...
 local Raid = ns.RegisterModule("RaidTab", {})
 ns.RaidTab = Raid
 
-local GREEN, GREY = "|cff66dd66", "|cff555555"
+local GREEN, GREY, ORANGE = "|cff66dd66", "|cff555555", "|cffffa040"
+-- Colour-blind friendly (setting clearMarks): a tick before what they have, blue for it, darker
+-- grey for what they don't.
+local BLUE, DARK, TICK = "|cff4da6ff", "|cff3a3a3a", "|TInterface\\RaidFrame\\ReadyCheck-Ready:10:10|t"
 
--- "MC Ony BWL Naxx" with the ones they have in green.
-function Raid.Marks(has, raids)
+local SHORT
+-- "MC Ony BWL Naxx" with the ones they have in green (orange: attuned but saved there).
+-- saved: { [raid short name] = true }, optional.
+function Raid.Marks(has, raids, saved)
+	local clear = ns.db and ns.db.settings.clearMarks
 	local out = {}
 	for _, a in ipairs(ns.Sheet.ATTUNEMENTS) do
 		if (a.raid and true or false) == raids then
-			out[#out + 1] = (has[a.code] and GREEN or GREY) .. a.short .. "|r"
+			if not has[a.code] then out[#out + 1] = (clear and DARK or GREY) .. a.short .. "|r"
+			elseif saved and saved[a.short] then out[#out + 1] = (clear and "*" or "") .. ORANGE .. a.short .. "|r"
+			elseif clear then out[#out + 1] = TICK .. BLUE .. a.short .. "|r"
+			else out[#out + 1] = GREEN .. a.short .. "|r" end
 		end
 	end
 	return table.concat(out, " ")
 end
 
+-- The "good" colour: green, or blue with colour-blind friendly marks.
+function Raid.Good()
+	if ns.db and ns.db.settings.clearMarks then return 0.3, 0.65, 1 end
+	return 0.4, 0.85, 0.4
+end
+
+-- { [short name] = true } for the raids in these lockouts.
+function Raid.SavedSet(locks)
+	local out = {}
+	for _, l in ipairs(locks or {}) do out[SHORT[l.name] or l.name] = true end
+	return out
+end
+
 -- A raid's short name for the Saved column: the attunement's short name when it matches.
-local SHORT = { ["Molten Core"] = "MC", ["Onyxia's Lair"] = "Ony", ["Blackwing Lair"] = "BWL", ["Naxxramas"] = "Naxx",
+SHORT = { ["Molten Core"] = "MC", ["Onyxia's Lair"] = "Ony", ["Blackwing Lair"] = "BWL", ["Naxxramas"] = "Naxx",
 	["Zul'Gurub"] = "ZG", ["Ruins of Ahn'Qiraj"] = "AQ20", ["Ahn'Qiraj Temple"] = "AQ40", ["Temple of Ahn'Qiraj"] = "AQ40" }
 function Raid.Saved(locks)
 	local out = {}
@@ -83,16 +105,16 @@ function Raid.Refresh()
 		if key == "raids" then return Raid.Marks(row.has, true) end
 		if key == "keys" then return Raid.Marks(row.has, false) end
 		if key == "saved" then
-			if #row.locks == 0 then return "free", 0.4, 0.85, 0.4 end
+			if #row.locks == 0 then return "free", Raid.Good() end
 			return Raid.Saved(row.locks), 1, 0.7, 0.3
 		end
 	end)
 end
 
-local function Tooltip(_, row)
+function Raid.Tooltip(_, row, noHint)
 	GameTooltip:AddLine(row.name, ns.UI.ClassColor(row.classFile))
 	for _, a in ipairs(ns.Sheet.ATTUNEMENTS) do
-		if row.has[a.code] then GameTooltip:AddLine(a.name, 0.4, 0.85, 0.4)
+		if row.has[a.code] then GameTooltip:AddLine(a.name, Raid.Good())
 		else GameTooltip:AddLine(a.name .. ": not yet", 0.5, 0.5, 0.5) end
 	end
 	local now = ns.Now()
@@ -101,8 +123,8 @@ local function Tooltip(_, row)
 			l.total > 0 and string.format(" (%d/%d bosses)", l.done, l.total) or "",
 			Raid.Until(l.resetAt, now), date("%a %H:%M", l.resetAt)), 1, 0.7, 0.3, true)
 	end
-	if #row.locks == 0 then GameTooltip:AddLine("Not saved to any raid", 0.4, 0.85, 0.4) end
-	GameTooltip:AddLine("Right-click to whisper or invite", 0.5, 0.5, 0.5)
+	if #row.locks == 0 then GameTooltip:AddLine("Not saved to any raid", Raid.Good()) end
+	if not noHint then GameTooltip:AddLine("Right-click to whisper or invite", 0.5, 0.5, 0.5) end
 end
 
 local function Build(panel)
@@ -124,7 +146,7 @@ local function Build(panel)
 			return string.format("%d shown of %d sharing their sheet. Hover a name for details.", #shown, #all)
 		end,
 		onClick = function(row, button) if button == "RightButton" then ns.RosterTab.ShowMenu(row, nil, panel) end end,
-		onEnter = Tooltip,
+		onEnter = Raid.Tooltip,
 	})
 	list:SetEmpty("Nobody has shared a character sheet yet. Sheets arrive as guildmates log in with this version.")
 	summary = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")

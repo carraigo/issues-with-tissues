@@ -177,6 +177,18 @@ function Sheet.All()
 	return decoded
 end
 
+-- A list row for a guildmate (m = their roster entry) with what their sheet says. Without a
+-- sheet (s = false) the row is still made, with nothing attuned or saved and noSheet set.
+-- Used by the Raid page and the Raid builder.
+local EMPTY = { has = {}, locks = {}, quests = {}, wish = {} }
+function Sheet.Row(who, m, s)
+	if s == nil then s = Sheet.Of(who) or false end
+	local sh = s or EMPTY
+	return { full = who, name = ns.Roster.DisplayName(who), classFile = m.classFile, class = m.class or "",
+		level = m.level or 0, online = m.online and true or false, has = sh.has, locks = sh.locks,
+		quests = sh.quests, wish = sh.wish, noSheet = not s or nil }
+end
+
 -- One row per guildmate who shares a sheet: online first, then highest level, then by name.
 -- opts.online: only those online now.
 function Sheet.Rows(opts)
@@ -185,10 +197,7 @@ function Sheet.Rows(opts)
 	for who, data in ns.Sync.Each("sheet") do
 		local m = ns.Roster.Get(who)
 		local s = m and Sheet.Decode(data, now)
-		if s and (not opts.online or m.online) then
-			rows[#rows + 1] = { full = who, name = ns.Roster.DisplayName(who), classFile = m.classFile,
-				level = m.level or 0, online = m.online, has = s.has, locks = s.locks, quests = s.quests, wish = s.wish }
-		end
+		if s and (not opts.online or m.online) then rows[#rows + 1] = Sheet.Row(who, m, s) end
 	end
 	table.sort(rows, function(a, b)
 		if a.online ~= b.online then return a.online end

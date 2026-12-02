@@ -671,7 +671,7 @@ test("timed: a guildmate who answered recently lets someone else answer", functi
 	eq(offi.ns.Sync.stats.answered, 0, "and the other stood back")
 end)
 
-test("roster: updates in a burst scan once, then once more after a second", function()
+test("roster: updates in a burst scan once, then once more after a second (five while closed)", function()
 	local g = Guild2()
 	local c = W.NewClient(base, "Mem", g)
 	Timed(c)
@@ -682,7 +682,14 @@ test("roster: updates in a burst scan once, then once more after a second", func
 	for _ = 1, 10 do c.env.__fire("GUILD_ROSTER_UPDATE") end
 	eq(scans, 1, "the first at once")
 	W.Run(2, { c })
+	eq(scans, 1, "window closed: it waits longer")
+	W.Run(4, { c })
 	eq(scans, 2, "the rest in one more")
+	c.ns.UI.Toggle() -- open: a second apart
+	W.Run(6, { c })
+	for _ = 1, 10 do c.env.__fire("GUILD_ROSTER_UPDATE") end
+	W.Run(2, { c })
+	eq(scans, 4, "window open: once more after a second")
 	c.ns.Roster.Scan = real
 end)
 
@@ -909,11 +916,14 @@ test("recipes: shared as ids, names looked up in game, older records upgraded", 
 	late.unknownItems = { [6218] = true }
 	late.ns.Sync.Ask()
 	eq(#late.ns.Professions.WhoCanMake("runed copper"), 0)
+	eq(late.ns.eventFrame.events.GET_ITEM_INFO_RECEIVED, nil, "item names aren't listened for until needed")
 	eq(late.ns.Professions.PrefetchNames(), 1, "the missing name is asked for")
+	eq(late.ns.eventFrame.events.GET_ITEM_INFO_RECEIVED, true, "listening while one is missing")
 	eq(late.ns.Professions.PrefetchNames(), 0, "not twice")
 	late.unknownItems = nil
 	late.env.__fire("GET_ITEM_INFO_RECEIVED", 6218, true)
 	eq(#late.ns.Professions.WhoCanMake("runed copper"), 1, "the last name in: refreshed at once")
+	eq(late.ns.eventFrame.events.GET_ITEM_INFO_RECEIVED, nil, "and stops listening once it's in")
 	-- A record from a 1.2 client (version 1, names inline) is upgraded as it arrives.
 	mem.ns.Comm.Send("SU", mem.ns.Comm.Pack("recipes", "Mem#Alchemy", W.now + 5, "Mem", "", "118:Minor Healing Potion;0:Secret Elixir", 1))
 	eq(gm.ns.Sync.Get("recipes", "Mem#Alchemy"), "i3a;nSecret Elixir")
@@ -1017,7 +1027,7 @@ test("roster tab shows in the window before Settings", function()
 		for j, p in ipairs(t.pages) do pages[j] = p.title end
 		order[i] = t.title .. "(" .. table.concat(pages, "|") .. ")"
 	end
-	eq(table.concat(order, ","), "Home(Home|Guild news),Chat(Chat),Members(Roster|Raid|Officers),Crafting(Crafters|Wishlists),Quests(Quest buddies),Guild life(Polls|Donations|Loot notes)", "Guild life waits for pages")
+	eq(table.concat(order, ","), "Home(Home|Guild news),Chat(Chat),Members(Roster|Raid|Raid builder|Officers),Crafting(Crafters|Wishlists),Quests(Quest buddies|Need more),Guild life(Polls|Donations|Loot notes)", "Guild life waits for pages")
 	c.ns.HandleSlash("roster")
 	eq(c.ns.RosterTab.panel:IsShown(), true)
 	c.ns.RosterTab.Refresh() -- draws the rows
@@ -1976,7 +1986,7 @@ test("layout: list filter buttons never run under the search box", function()
 	end
 	assert(#c.ns.UI.lists >= 5, "lists built: " .. #(c.ns.UI.lists or {}))
 	for _, l in ipairs(c.ns.UI.lists) do
-		assert(l.filtersEnd + l.search + 8 <= 616, "filters end at " .. l.filtersEnd .. " with a search box " .. l.search .. " wide")
+		assert(l.filtersEnd + l.search + 8 <= (l.width and l.width + 6 or 616), "filters end at " .. l.filtersEnd .. " with a search box " .. l.search .. " wide")
 	end
 end)
 
@@ -2435,6 +2445,17 @@ test("welcome: every release has What's new notes (keep Welcome.NOTES up to date
 	local W2 = c.ns.Welcome
 	local a, b, d = W2.ParseVersion(c.ns.VERSION)
 	eq(W2.NOTES[1].version, string.format("%d.%d.%d", a, b, d), "the newest notes are for this version")
+end)
+
+test("welcome: officer-only notes show only to officers and the Guild Master", function()
+	local g = Guild2()
+	local mem, gm = W.NewClient(base, "Mem", g), W.NewClient(base, "Gm", g)
+	local note = { version = "9.9.9", lines = { "For everyone", { officers = "Officers only" } } }
+	eq(table.concat(mem.ns.Welcome.Lines(note), "|"), "For everyone")
+	eq(table.concat(gm.ns.Welcome.Lines(note), "|"), "For everyone|Officers only")
+	-- a release with only officer news shows members nothing
+	mem.ns.Welcome.NOTES = { { version = mem.ns.VERSION, lines = { { officers = "x" } } } }
+	eq(#mem.ns.Welcome.NotesSince("0.1.0"), 0)
 end)
 
 test("versions compare as numbers, and a release beats its betas", function()
@@ -3297,9 +3318,9 @@ test("Tissue Issuer of the Week: the most honorable kills since the reset, then 
 	local lead = K.WeekLeader()
 	eq(lead.who, "Mem"); eq(lead.gain, 8)
 	eq(mem.ns.GeneralTab.Facts().weekLeader.gain, 8)
-	eq(gm.env.IwTDB.weekBest, nil, "Home only reads")
+	eq(#K.Winners(), 0, "Home only reads")
 	K.TrackWeek()
-	eq(gm.env.IwTDB.weekBest.who, "Mem")
+	eq(K.Winners()[1].who, "Mem")
 	-- a 1.3 record reads as no kills this week
 	local old = K.Decode("12;1500;s")
 	eq(old.hk, 12); eq(old.week, 0); eq(old.gain, 0)
@@ -3311,7 +3332,219 @@ test("Tissue Issuer of the Week: the most honorable kills since the reset, then 
 	local e = gm.ns.News.List()[1]
 	eq(e.kind, "week"); eq(gm.ns.News.Short(e), "Mem won the week with 8 kills")
 	eq(K.WeekLeader(), nil, "nobody yet this week")
+	-- Home shows last week's winner, even once this week has a leader
+	eq(gm.ns.GeneralTab.Facts().lastWeek.who, "Mem")
+	gm.env.GetPVPThisWeekStats = function() return 2, 0 end
+	assert(gm.ns.Kills.Share())
+	K.TrackWeek()
+	eq(K.Winners()[1].who, "Gm"); eq(K.Winners()[1].week, K.Week())
+	local last = gm.ns.GeneralTab.Facts().lastWeek
+	eq(last.who, "Mem"); eq(last.gain, 8)
+	-- last week's records still coming in don't tell the news again
+	K.TrackWeek(K.Week() - 1)
+	eq(K.CloseWeek(), false, "told once")
+	-- a week later, "last week" is the week Gm won
+	W.now = W.now + 7 * 86400
+	K.TrackWeek(); K.CloseWeek()
+	eq(gm.ns.GeneralTab.Facts().lastWeek.who, "Gm")
+	-- past winners, newest first; only KEEP_WEEKS are kept
+	local past = K.PastWinners()
+	eq(#past, 2); eq(past[1].who, "Gm"); eq(past[2].who, "Mem")
+	W.now = W.now + 7 * 86400 * (K.KEEP_WEEKS + 1)
+	gm.env.GetPVPThisWeekStats = function() return 1, 0 end
+	assert(gm.ns.Kills.Share()); K.TrackWeek(); K.CloseWeek()
+	eq(#K.Winners(), 1, "old weeks dropped")
 	eq(#mem.env.IwTDB.errors, 0); eq(#gm.env.IwTDB.errors, 0)
+end)
+
+test("Tissue Issuer of the Week: a winner is told even when the new week's kills come first", function()
+	local g = Guild2()
+	local gm = W.NewClient(base, "Gm", g)
+	local K = gm.ns.Kills
+	local wk = K.Week()
+	gm.env.IwTDB.weekBest = { week = wk - 1, who = "Mem", gain = 5 }
+	gm.env.GetPVPLifetimeStats = function() return 40, 0 end
+	gm.env.GetPVPThisWeekStats = function() return 3, 0 end
+	assert(K.Share())
+	K.TrackWeek()
+	eq(K.LastWeek().who, "Mem", "1.4's weekBest carried over")
+	eq(gm.env.IwTDB.weekBest, nil)
+	eq(K.CloseWeek(), true)
+	eq(gm.ns.News.List()[1].kind, "week")
+	eq(K.CloseWeek(), false)
+end)
+
+test("raid builder: level 55+ only, sizes, roles remembered, kept on this PC", function()
+	local g = Guild2()
+	local gm = W.NewClient(base, "Gm", g)
+	local RB = gm.ns.RaidBuilder
+	-- Gm (60) and Offi (58) can go; Vet (40) and the rest are too low
+	local names = {}
+	for _, r in ipairs(RB.Candidates()) do names[#names + 1] = r.full end
+	table.sort(names)
+	eq(table.concat(names, ","), "Gm,Offi")
+	eq(select(2, RB.Add("Vet")), "below level 55")
+	eq(RB.State().size, 40); eq(RB.Needs().tank, 5); eq(RB.Needs().dps, 25)
+	-- a warrior is guessed as a tank; a picked role is remembered for next time
+	assert(RB.Add("Gm")); eq(RB.State().raid.Gm, "tank")
+	RB.SetRole("Offi", "healer")
+	assert(RB.Add("Offi")); eq(RB.State().raid.Offi, "healer")
+	local c = RB.Counts(); eq(c.tank, 1); eq(c.healer, 1); eq(c.total, 2)
+	eq(#RB.Candidates(), 0, "both in the raid")
+	-- the number of tanks and healers is per size, and never more than the raid
+	assert(RB.SetSize(10)); eq(RB.Needs().tank, 2); eq(RB.Needs().dps, 5)
+	eq(RB.SetNeed("tank", 4), 4); eq(RB.Needs().dps, 3)
+	eq(RB.SetNeed("healer", 9), 6, "4 tanks + 6 healers fill a 10")
+	eq(RB.SetNeed("tank", -1), 0)
+	eq(RB.SetSize(15), false)
+	assert(RB.SetSize(40)); eq(RB.Needs().tank, 5, "other sizes untouched")
+	-- a full raid takes nobody else
+	RB.SetSize(10)
+	for i = 1, 10 do gm.ns.Roster.members["Extra" .. i] = { level = 60, classFile = "MAGE", online = true } end
+	local added = 0
+	for i = 1, 10 do if RB.Add("Extra" .. i) then added = added + 1 end end
+	eq(added, 8); eq(select(2, RB.Add("Extra10")), "the raid is full"); eq(select(2, RB.Add("Extra1")), "already in the raid")
+	-- the text to paste
+	local text = RB.Text()
+	assert(text:find("^10%-player raid: 10 of 10"), text)
+	assert(text:find("Tanks %(1 of 0%): Gm"), text)
+	-- leaving the guild takes them out
+	gm.ns.Roster.members.Extra1 = nil
+	eq(RB.Counts().total, 9)
+	RB.Remove("Gm"); RB.Clear(); eq(RB.Counts().total, 0)
+	eq(RB.RoleOf("Offi"), "healer", "the role stays remembered")
+	-- the page is for officers and the Guild Master, and nothing goes out to the guild
+	eq(RB.Visible(), true)
+	eq(W.NewClient(base, "Mem", g).ns.RaidBuilder.Visible(), false)
+	gm.ns.UI.Open("Raid builder")
+	eq(RB.panel:IsShown(), true)
+	eq(gm.env.IwTDB.raidBuilder.size, 10)
+	eq(#gm.env.IwTDB.errors, 0)
+end)
+
+test("raid builder: line-ups, classes, what's missing, sheets and inviting", function()
+	local g = Guild2()
+	local gm = W.NewClient(base, "Gm", g)
+	local RB = gm.ns.RaidBuilder
+	for i = 1, 6 do gm.ns.Roster.members["P" .. i] = { level = 60, class = i <= 2 and "Priest" or "Mage", classFile = i <= 2 and "PRIEST" or "MAGE", online = i ~= 6 } end
+	RB.SetSize(10); RB.SetNeed("tank", 1); RB.SetNeed("healer", 2)
+	assert(RB.Add("Gm")); assert(RB.Add("P1")); assert(RB.Add("P2")); assert(RB.Add("P3"))
+	eq(RB.ClassLine(), "Priest 2, Mage 1, Warrior 1")
+	eq((RB.Missing()), "needs 6 DPS")
+	RB.SetRole("P3", "healer")
+	eq((RB.Missing()), "needs 7 DPS; 1 too many healers")
+	RB.SetRole("P3", "dps")
+	assert(RB.Text():find("Classes: Priest 2"))
+	-- named line-ups
+	eq(RB.SaveLineup("  Ony Tuesday  "), "Ony Tuesday")
+	RB.Clear(); RB.SetSize(40); assert(RB.Add("P4"))
+	eq(RB.SaveLineup("MC Thursday"), "MC Thursday")
+	eq(table.concat(RB.LineupNames(), ","), "MC Thursday,Ony Tuesday")
+	eq(RB.OpenNext(), "Ony Tuesday")
+	eq(RB.State().size, 10); eq(RB.Counts().total, 4); eq(RB.Needs().tank, 1)
+	eq(RB.OpenNext(), "MC Thursday"); eq(RB.Counts().total, 1)
+	assert(RB.DeleteLineup("MC Thursday")); eq(RB.State().current, nil)
+	eq(RB.SaveLineup("   "), false)
+	-- a sheet shows in the row; one without is marked
+	gm.ns.Sync.Set("sheet", "Gm", gm.ns.Sheet.Encode({ has = { mc = true, ony = true },
+		locks = { { name = "Molten Core", resetAt = W.now + 3600, done = 3, total = 10 } } }))
+	RB.OpenLineup("Ony Tuesday")
+	local rows = {}
+	for _, r in ipairs(RB.Members()) do rows[r.full] = r end
+	eq(rows.Gm.has.ony, true); eq(rows.Gm.saved.MC, true); eq(rows.P1.noSheet, true)
+	local marks = gm.ns.RaidTab.Marks(rows.Gm.has, true, rows.Gm.saved)
+	assert(marks:find("ffa040MC"), "saved: orange " .. marks)
+	gm.env.IwTDB.settings.clearMarks = true
+	marks = gm.ns.RaidTab.Marks(rows.Gm.has, true, rows.Gm.saved)
+	assert(marks:find("ReadyCheck") and marks:find("4da6ffOny"), "ticks and blue: " .. marks)
+	assert(marks:find("3a3a3aBWL"), "dark grey when missing")
+	-- invite: the first four (a party holds five), the rest once the group is a raid
+	RB.Add("P5"); RB.Add("P6") -- P6 is offline
+	local invited = {}
+	gm.env.C_PartyInfo = { InviteUnit = function(n) invited[#invited + 1] = n end }
+	local now, total = RB.Invite()
+	eq(total, 4, "online, not me"); eq(now, 4); eq(#RB.pending, 0)
+	gm.ns.UI.Open("Raid builder")
+	eq(#gm.env.IwTDB.errors, 0)
+end)
+
+test("Home: since you were last on", function()
+	local g = Guild2()
+	local mem = W.NewClient(base, "Mem", g)
+	local N = mem.ns.News
+	N.lastOn = nil
+	eq(N.SinceText(), nil, "first time on: nothing to say")
+	N.lastOn = W.now - 600
+	eq(N.SinceText(), nil, "a short break doesn't count")
+	N.lastOn = W.now - 2 * 86400
+	eq((N.SinceText()), "all quiet")
+	N.Add("join", "Newbie", "Newbie joined the guild")
+	N.Add("60", "Mem", "Mem reached level 60")
+	N.Add("join", "Bo", "Bo joined the guild")
+	eq((N.SinceText()), "2 joined, 1 hit 60")
+	local text = mem.ns.GeneralTab.NewsText()
+	assert(text:find("Since you were last on %(2 days ago%):|r 2 joined, 1 hit 60"), text)
+	-- logging out remembers when
+	mem.env.__fire("PLAYER_LOGOUT")
+	eq(mem.env.IwTCharDB.lastLogout, W.now)
+	eq(#mem.env.IwTDB.errors, 0)
+end)
+
+test("need more: an ask reaches those who can go, once, and is listed", function()
+	local g = Guild2()
+	local gm, offi, mem = W.NewClient(base, "Gm", g), W.NewClient(base, "Offi", g), W.NewClient(base, "Mem", g)
+	g.members[2][3] = true -- Offi online
+	offi.ns.Roster.Scan(); gm.ns.Roster.Scan()
+	local printed = {}
+	offi.ns.Print = function(fmt, ...) printed[#printed + 1] = string.format(fmt, ...) end
+	mem.ns.Print = function(fmt, ...) printed[#printed + 1] = "mem: " .. string.format(fmt, ...) end
+	local N = gm.ns.Need
+	eq(N.Wants(1, "healer"), "1 healer"); eq(N.Wants(2, "healer"), "2 healers"); eq(N.Wants(3, "dps"), "3 DPS"); eq(N.Wants(2, "any"), "2 more")
+	eq(N.Eligible("ubrs"), 1, "Offi (58); Mem is 30")
+	eq(N.Eligible("mc"), 0, "nobody attuned")
+	local ok, n = N.Ask("ubrs", 1, "healer")
+	assert(ok); eq(n, 1)
+	eq(#printed, 1, "Offi sees it, Mem (level 30) doesn't: " .. table.concat(printed, " / "))
+	assert(printed[1]:find("Gm needs 1 healer for Upper Blackrock Spire"), printed[1])
+	eq(#mem.ns.Need.Recent(), 1, "but it's listed for everyone")
+	eq(select(2, N.Ask("ubrs", 1)), "wait 60s before asking again")
+	N.lastAsk = nil
+	N.Ask("ubrs", 1, "healer")
+	eq(#printed, 1, "the same ask again within a minute isn't shown twice")
+	eq(select(2, N.Ask("nowhere")), "pick a dungeon or raid")
+	-- a level 60 needs the attunement for MC
+	eq(N.CanGo(N.BY_CODE.mc, 60, {}), false); eq(N.CanGo(N.BY_CODE.mc, 60, { mc = true }), true)
+	offi.ns.UI.Open("Need more")
+	eq(#offi.env.IwTDB.errors, 0); eq(#gm.env.IwTDB.errors, 0)
+end)
+
+test("roster: a player's other characters open under their row", function()
+	local g = Guild2()
+	local gm = W.NewClient(base, "Gm", g)
+	-- Mem's main; Memalt and Gone are Mem's alts
+	gm.ns.Sync.Accept("alts", "Memalt", { rev = W.now, by = "Memalt", data = "Mem" })
+	gm.ns.Sync.Accept("alts", "Gone", { rev = W.now, by = "Gone", data = "Mem" })
+	local T = gm.ns.RosterTab
+	T.expanded = {}
+	local function Find(rows, full, child)
+		for i, r in ipairs(rows) do if r.full == full and (r.child or false) == child then return r, i end end
+	end
+	local rows = T.Rows({ filter = "all", sort = "rankIndex", groupAlts = true, search = "" })
+	local mem = Find(rows, "Mem", false)
+	eq(#mem.chars, 2, "Memalt and Gone")
+	eq(Find(rows, "Memalt", true), nil, "closed: no child rows")
+	assert(T.Toggle(mem))
+	rows = T.Rows({ filter = "all", sort = "rankIndex", groupAlts = true, search = "" })
+	local _, at2 = Find(rows, "Mem", false)
+	eq(rows[at2 + 1].full, "Memalt", "higher level first"); eq(rows[at2 + 1].child, true)
+	eq(rows[at2 + 2].full, "Gone")
+	-- with alts ungrouped, an alt's row lists the main (marked) and the other alt
+	local un = T.Rows({ filter = "all", sort = "rankIndex", groupAlts = false, search = "" })
+	local alt = Find(un, "Memalt", false)
+	eq(#alt.chars, 2); eq(alt.chars[1].full, "Mem"); eq(alt.chars[1].isMain, true)
+	eq(T.Toggle({ full = "Vet", chars = {} }), false, "nothing to open")
+	gm.ns.UI.Open("Roster")
+	eq(#gm.env.IwTDB.errors, 0)
 end)
 
 test("wishlists: a wish that reaches the bags comes off, and the guild news says so", function()

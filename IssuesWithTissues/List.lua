@@ -94,7 +94,7 @@ function UI.CreateList(panel, opts)
 	list.toolbarX = x -- where a page can add its own controls
 	-- Every list, for the test that filter buttons never run under the search box.
 	UI.lists = UI.lists or {}
-	UI.lists[#UI.lists + 1] = { list = list, filtersEnd = x, search = opts.search and (opts.search.width or 136) or 0 }
+	UI.lists[#UI.lists + 1] = { list = list, filtersEnd = x, search = opts.search and (opts.search.width or 136) or 0, width = opts.width }
 	if opts.search then
 		local box = UI.CreateInput(panel, opts.search.width or 136, opts.search.hint or "Search")
 		box:SetPoint("TOPRIGHT", -4, 0)
@@ -131,7 +131,7 @@ function UI.CreateList(panel, opts)
 	rule:SetHeight(1)
 	for i = 1, opts.rows do
 		local line = CreateFrame("Button", nil, panel)
-		line:SetSize(606, ROW_H)
+		line:SetSize(opts.width or 606, ROW_H)
 		UI.StyleRow(line, i)
 		line:SetPoint("TOPLEFT", 4, opts.top - 18 - (i - 1) * ROW_H)
 		line.cells = {}
@@ -162,7 +162,7 @@ function UI.CreateList(panel, opts)
 	-- Shown in place of the rows when there are none (list:SetEmpty("Nobody's ...")).
 	local empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
 	empty:SetPoint("TOPLEFT", 12, opts.top - 30)
-	empty:SetWidth(580)
+	empty:SetWidth((opts.width or 606) - 26)
 	empty:SetJustifyH("LEFT")
 	list.emptyText = empty
 	if opts.count then

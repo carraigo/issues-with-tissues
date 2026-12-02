@@ -14,6 +14,8 @@ local function Frame()
 		if k == "SetAttribute" then return function(self, name, v) self.attrs[name] = v end end
 		if k == "GetAttribute" then return function(self, name) return self.attrs[name] end end
 		if k == "RegisterEvent" then return function(self, e) self.events[e] = true end end
+		if k == "UnregisterEvent" then return function(self, e) self.events[e] = nil end end
+		if k == "IsEventRegistered" then return function(self, e) return self.events[e] or false end end
 		if k == "Show" then return function(self) self.shown = true end end
 		if k == "Hide" then return function(self) self.shown = false end end
 		if k == "SetShown" then return function(self, v) self.shown = v and true or false end end

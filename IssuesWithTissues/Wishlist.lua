@@ -211,6 +211,7 @@ function W.Name(id)
 	if name then return name end
 	if not asked[id] then
 		asked[id] = true
+		ns.WantItem(id)
 		local request = C_Item and C_Item.RequestLoadItemDataByID
 		if request then pcall(request, id) end
 	end

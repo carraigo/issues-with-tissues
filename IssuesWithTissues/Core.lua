@@ -5,7 +5,7 @@
 local ADDON, ns = ...
 ns = ns or {}
 ns.ADDON = ADDON or "IssuesWithTissues"
-ns.VERSION = "1.4.4"
+ns.VERSION = "1.5.0"
 
 -- Every setting, declared once: its default and how the Settings page shows it. The page builds
 -- itself from this list (Settings.lua); a feature reacts to a change with
@@ -25,10 +25,12 @@ ns.SETTINGS = {
 	{ key = "tooltipWishlist", default = true, kind = "toggle", label = "Guildmates' wishlists on item tooltips" },
 	{ key = "altClickWish", default = true, kind = "toggle", label = "Alt-click an item to wish for it" },
 	{ key = "shareQuests", default = true, kind = "toggle", label = "Share my group quests (quest buddies)" },
+	{ key = "needPings", default = true, kind = "toggle", label = "Guildmates' \"Need more\" asks I can go to" },
 	{ key = "chatHistory", default = true, kind = "toggle", label = "Keep guild chat between sessions (this PC)" },
 	{ key = "clock24", default = true, kind = "toggle", label = "24-hour times in chat (off: 2:05pm)" },
 	{ key = "relativeTimes", default = true, kind = "toggle", label = "\"5 min ago\" times in chat for the last hour" },
 	{ key = "chatOnlineLines", default = true, kind = "toggle", label = "Online and offline lines in chat" },
+	{ key = "clearMarks", default = false, kind = "toggle", label = "Colour-blind friendly raid marks" },
 	{ key = "debug", default = false, kind = "toggle", label = "Print addon errors in chat" },
 	{ key = "theme", default = "default", kind = "dropdown", label = "Theme", reload = true,
 		choices = function()
@@ -125,15 +127,46 @@ local listeners = {}
 local frame = CreateFrame("Frame")
 ns.eventFrame = frame
 
+-- Events the frame only listens to on demand (see ns.WantItem).
+local ON_DEMAND = { GET_ITEM_INFO_RECEIVED = true }
+
 function ns.On(event, fn)
 	if not listeners[event] then
 		listeners[event] = {}
-		ns.registering = event -- named in /iwt bug if the game blocks it
-		frame:RegisterEvent(event)
-		ns.registering = nil
+		if not ON_DEMAND[event] then
+			ns.registering = event -- named in /iwt bug if the game blocks it
+			frame:RegisterEvent(event)
+			ns.registering = nil
+		end
 	end
 	table.insert(listeners[event], fn)
 end
+
+-- Item names arrive with GET_ITEM_INFO_RECEIVED, which fires for every item any addon or the game
+-- loads (hundreds at login). It is only listened to while this addon waits for an item, and for
+-- ITEM_WAIT seconds at most after the last ask.
+ns.ITEM_WAIT = 30
+local wanted, wantedAt = {}, 0
+function ns.WantItem(id)
+	id = tonumber(id)
+	if not id then return end
+	wanted[id] = true
+	wantedAt = ns.Now()
+	if not frame:IsEventRegistered("GET_ITEM_INFO_RECEIVED") then
+		frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+		ns.After(ns.ITEM_WAIT + 1, function() ns.ItemWaitDone() end)
+	end
+end
+function ns.ItemWaitDone(id)
+	if id then wanted[tonumber(id) or id] = nil end
+	if next(wanted) and ns.Now() - wantedAt <= ns.ITEM_WAIT then
+		if not id then ns.After(ns.ITEM_WAIT + 1, function() ns.ItemWaitDone() end) end
+		return
+	end
+	wipe(wanted)
+	frame:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+end
+function ns.ItemsWanted() return next(wanted) ~= nil end
 
 function ns.Fire(event, ...)
 	local list = listeners[event]
@@ -144,7 +177,10 @@ function ns.Fire(event, ...)
 	end
 end
 
-frame:SetScript("OnEvent", function(_, event, ...) ns.Fire(event, ...) end)
+frame:SetScript("OnEvent", function(_, event, ...)
+	ns.Fire(event, ...)
+	if event == "GET_ITEM_INFO_RECEIVED" then ns.ItemWaitDone((...)) end
+end)
 
 -- Internal messages between modules (not game events).
 local callbacks = {}

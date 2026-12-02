@@ -10,6 +10,12 @@ local Welcome = ns.RegisterModule("Welcome", {})
 ns.Welcome = Welcome
 
 Welcome.NOTES = {
+	{ version = "1.5.0", lines = {
+		"Home shows last week's Tissue Issuer, and what happened since you were last on.",
+		"Roster: click the + by a name to see that player's other characters.",
+		"Quests > Need more: ask the guild for \"1 healer for UBRS\". Those who can go get a ping.",
+		{ officers = "Officers: Members > Raid builder puts a 10, 20, 25 or 40-player raid together from guildmates at 55+, with attunements, saved line-ups and one-click invites. It stays on your PC." },
+	} },
 	{ version = "1.4.4", lines = {
 		"Opening Chat often no longer makes the game say \"You're doing that too fast\".",
 	} },
@@ -54,8 +60,8 @@ Welcome.NOTES = {
 		"New themes: Solarized Dark and Solarized Light, picked from a drop-down in Settings.",
 		"Kawaii Day has its own class colours, easy to read and easy to tell apart.",
 		"Chat says \"5 min ago\" for recent lines; hover a time for the full date.",
-		"Officers: a new Officers page under Members lists who's been away 30+ days and who needs to update.",
-		"Officers: a Raid page under Members shows who's attuned, who has the keys, and who's saved where (and when it resets).",
+		{ officers = "Officers: a new Officers page under Members lists who's been away 30+ days and who needs to update." },
+		{ officers = "Officers: a Raid page under Members shows who's attuned, who has the keys, and who's saved where (and when it resets)." },
 		"Crafting no longer lists Cooking, so the list is shorter and easier to search.",
 		"Lists remember how you sorted and filtered them, and the addon stays quiet in dungeons too.",
 		"Lighter syncing: recipes are shared as compact item ids (a third smaller again), and old votes are tidied away.",
@@ -83,7 +89,7 @@ Welcome.NOTES = {
 	{ version = "1.1.0", lines = {
 		"Crafters has its own Crafting tab.",
 		"The roster shows rank and when people were last on. Right-click someone to whisper or invite them.",
-		"Officers can promote and demote from the roster's right-click menu.",
+		{ officers = "Officers can promote and demote from the roster's right-click menu." },
 	} },
 	{ version = "1.0.2", lines = {
 		"New versions now reach CurseForge automatically, so the CurseForge app keeps the addon up to date.",
@@ -161,6 +167,17 @@ function Welcome.Newer(a, b)
 	return ap > bp
 end
 
+-- A note's lines this player sees: { officers = "..." } lines only for officers and the Guild Master.
+function Welcome.Lines(n, officer)
+	if officer == nil then officer = ns.OfficerTab and ns.OfficerTab.Visible() or false end
+	local out = {}
+	for _, l in ipairs(n.lines) do
+		if type(l) == "string" then out[#out + 1] = l
+		elseif officer and l.officers then out[#out + 1] = l.officers end
+	end
+	return out
+end
+
 -- The notes for versions newer than `since`, up to this one (newest first, at most two).
 function Welcome.NotesSince(since)
 	local out = {}
@@ -169,7 +186,7 @@ function Welcome.NotesSince(since)
 	local sinceRelease = since and (tostring(since):match("^%d+%.%d+%.%d+") or since)
 	for _, n in ipairs(Welcome.NOTES) do
 		local current = not Welcome.Newer(n.version, release)
-		if current and (not since or Welcome.Newer(n.version, sinceRelease)) then out[#out + 1] = n end
+		if current and (not since or Welcome.Newer(n.version, sinceRelease)) and #Welcome.Lines(n) > 0 then out[#out + 1] = n end
 		if #out == 2 then break end
 	end
 	return out
@@ -295,10 +312,10 @@ function Welcome.ShowWhatsNew(since)
 	for i, n in ipairs(notes) do
 		if i > 1 then lines[#lines + 1] = "" end
 		lines[#lines + 1] = Gold("Version " .. n.version)
-		for _, l in ipairs(n.lines) do lines[#lines + 1] = "- " .. l end
+		for _, l in ipairs(Welcome.Lines(n)) do lines[#lines + 1] = "- " .. l end
 	end
 	lines[#lines + 1] = ""
-	lines[#lines + 1] = "The full list is in the changelog on the addon's GitHub page."
+	lines[#lines + 1] = "The full list is on the addon's CurseForge page (the Changelog section)."
 	return Show("What's new in Issues with Tissues", table.concat(lines, "\n"))
 end
 

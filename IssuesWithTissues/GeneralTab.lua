@@ -63,6 +63,7 @@ function General.Facts()
 	f.kills = ns.Kills.Totals()
 	f.elite = ns.Kills.EliteSoldier()
 	f.weekLeader = ns.Kills.WeekLeader()
+	f.lastWeek = ns.Kills.LastWeek()
 	-- What's on (Guild life)
 	f.openPolls, f.firstPoll = ns.Polls.OpenCount()
 	f.donations = ns.Donations.Progress()
@@ -75,9 +76,16 @@ end
 -- The newest few lines of guild news, with "and N more" (the rest are in its tooltip).
 General.NEWS_LINES = 3
 function General.NewsText()
-	local lines, total = ns.News.Lines(General.NEWS_LINES)
-	if total == 0 then return "|cff999999Nothing new this week.|r" end
-	if total > #lines then lines[#lines + 1] = "|cff999999and " .. (total - #lines) .. " more|r" end
+	local away, since = ns.News.SinceText()
+	local lines, total = ns.News.Lines(General.NEWS_LINES - (away and 1 or 0))
+	if away then
+		table.insert(lines, 1, string.format("|cffffd100Since you were last on (%s):|r %s", ns.UI.TimeAgo(since), away))
+	end
+	if total == 0 then
+		if not away then return "|cff999999Nothing new this week.|r" end
+	elseif total > #lines - (away and 1 or 0) then
+		lines[#lines + 1] = "|cff999999and " .. (total - (#lines - (away and 1 or 0))) .. " more|r"
+	end
 	return table.concat(lines, "\n")
 end
 
@@ -126,6 +134,7 @@ function General.Refresh()
 			or "|cffffd100Elite Soldier:|r |cff999999nobody yet|r",
 		f.weekLeader and string.format("|cffffd100Tissue Issuer of the Week: %s|r |cff999999(%s)|r", ns.Roster.DisplayName(f.weekLeader.who), ns.Kills.Format(f.weekLeader.gain))
 			or "|cffffd100Tissue Issuer of the Week:|r |cff999999nobody yet|r",
+		f.lastWeek and string.format("|cff999999Last week: %s (%s)|r", ns.Roster.DisplayName(f.lastWeek.who), ns.Kills.Format(f.lastWeek.gain)) or nil,
 	}, "\n"))
 
 	local lines = { f.me .. (f.rank and ("  |cff999999" .. f.rank .. "|r") or "") }

@@ -182,7 +182,7 @@ function Prof.PrefetchNames()
 		end
 	end
 	if #want == 0 then return 0 end
-	for _, id in ipairs(want) do missing[id] = true end -- all counted now, asked in batches
+	for _, id in ipairs(want) do missing[id] = true; ns.WantItem(id) end -- all counted now, asked in batches
 	waiting = waiting + #want
 	local request = C_Item and C_Item.RequestLoadItemDataByID
 	local function Step(from)
