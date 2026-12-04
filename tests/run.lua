@@ -3637,5 +3637,39 @@ test("guild news: short lines on Home, a month on the Guild news page", function
 	eq(#gm.env.IwTDB.errors, 0)
 end)
 
+test("roster: open rows are kept per PC, alt lists are cached until something changes", function()
+	local g = Guild2()
+	local main = W.NewClient(base, "Mem", g)
+	main.ns.Alts.SetMain()
+	local alt = W.NewClient(base, "Memalt", g, { account = main })
+	alt.ns.Alts.Confirm()
+	local T = main.ns.RosterTab
+	local function Row()
+		for _, r in ipairs(T.Rows({ filter = "all", groupAlts = true })) do if r.full == "Mem" then return r end end
+	end
+	local row = Row()
+	eq(#row.chars, 1); eq(row.chars[1].full, "Memalt")
+	local builds = T.cacheStats.builds
+	Row(); Row()
+	eq(T.cacheStats.builds, builds, "no rebuild while nothing changed")
+	main.ns.Send("SYNC_CHANGED", "alts")
+	Row()
+	eq(T.cacheStats.builds > builds, true, "rebuilt after a change")
+	assert(T.Toggle(Row()))
+	eq(main.env.IwTDB.rosterOpen.Mem, true, "saved")
+	main.env.IwTDB.rosterOpen.Long = true -- someone who has since left
+	local again = W.NewClient(base, "Mem", g, { account = main })
+	again.ns.Alts.SetMain()
+	local rows = again.ns.RosterTab.Rows({ filter = "all", groupAlts = true, sort = "name" })
+	local n = 0
+	for _, r in ipairs(rows) do if r.child and r.full == "Memalt" then n = n + 1 end end
+	eq(n, 1, "still open next session")
+	local open
+	for _, r in ipairs(rows) do if r.full == "Mem" and not r.child then open = r end end
+	again.ns.RosterTab.Toggle(open)
+	eq(again.env.IwTDB.rosterOpen.Mem, nil, "closed")
+	eq(again.env.IwTDB.rosterOpen.Long, nil, "leavers dropped")
+end)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

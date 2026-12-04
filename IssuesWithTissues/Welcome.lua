@@ -10,6 +10,9 @@ local Welcome = ns.RegisterModule("Welcome", {})
 ns.Welcome = Welcome
 
 Welcome.NOTES = {
+	{ version = "1.5.1", lines = {
+		"Roster: rows you open with + stay open, even after a /reload or logging out.",
+	} },
 	{ version = "1.5.0", lines = {
 		"Home shows last week's Tissue Issuer, and what happened since you were last on.",
 		"Roster: click the + by a name to see that player's other characters.",

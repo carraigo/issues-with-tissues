@@ -28,6 +28,7 @@ Tab.state = { filter = "all", sort = "rankIndex", desc = false, groupAlts = true
 local function Short(key)
 	return ns.Roster.DisplayName(key)
 end
+Tab.Short = Short
 
 local function Where(m)
 	if m.online then return m.zone or "" end
@@ -35,6 +36,7 @@ local function Where(m)
 	if d == 0 then return "today" end
 	return d == 1 and "1 day ago" or (d .. " days ago")
 end
+Tab.Where = Where
 
 -- The rows to show, filtered, grouped and sorted. Each row: the roster entry plus name,
 -- alts (when grouped), where.
@@ -139,49 +141,6 @@ function Tab.Rows(state)
 	return out
 end
 
--- Rows opened to show their other characters (this session only), by row key.
-Tab.expanded = {}
-
--- Everyone else on the same player's account in the guild (their main and alts), as child rows:
--- main first, then by level.
-function Tab.CharactersOf(shown)
-	local main = ns.Alts.MainOf(shown)
-	local all = {}
-	if main and ns.Roster.members[main] then all[#all + 1] = main end
-	for _, alt in ipairs(ns.Alts.AltsOf(main)) do
-		if ns.Roster.members[alt] then all[#all + 1] = alt end
-	end
-	local out = {}
-	for _, full in ipairs(all) do
-		if full ~= shown then
-			local c = ns.Roster.members[full]
-			local profs = {}
-			for _, p in ipairs(ns.Professions.Of(full)) do profs[#profs + 1] = p.name .. " " .. p.rank end
-			local child = { child = true, full = full, tell = full, name = Short(full), level = c.level or 0,
-				class = c.class or "", classFile = c.classFile, rank = c.rank or "", online = c.online and true or false,
-				offlineDays = c.offlineDays or 0, zone = c.zone, isMain = full == main and #all > 1,
-				profs = table.concat(profs, ", "), alts = {}, otherAlts = {} }
-			child.where = Where(child)
-			local k = ns.Kills.Of(full)
-			child.hk = k and k.hk or -1
-			out[#out + 1] = child
-		end
-	end
-	table.sort(out, function(a, b)
-		if a.isMain ~= b.isMain then return a.isMain end
-		if a.level ~= b.level then return a.level > b.level end
-		return a.name < b.name
-	end)
-	return out
-end
-
-function Tab.Toggle(row)
-	if row.child or not row.chars or #row.chars == 0 then return false end
-	Tab.expanded[row.full] = not Tab.expanded[row.full] or nil
-	Tab.Refresh()
-	return true
-end
-
 ---------------------------------------------------------------------------
 -- The page (the shared list builder; Tab.Rows does the filtering, grouping and sorting)
 ---------------------------------------------------------------------------
@@ -190,30 +149,8 @@ local list
 
 local function ClassColor(token) return ns.UI.ClassColor(token) end -- the theme's, when it has its own
 
-local PLUS = "|TInterface\\Buttons\\UI-PlusButton-Up:12:12|t "
-local MINUS = "|TInterface\\Buttons\\UI-MinusButton-Up:12:12|t "
-
--- A line under an opened row: one of the player's other characters.
-local function ChildCell(row, key)
-	local shade = row.online and 1 or 0.6
-	if key == "name" then
-		local tag = row.isMain and " |cff7fd4ff(main)|r" or ""
-		return "      " .. row.name .. tag, ClassColor(row.classFile)
-	end
-	if key == "hk" then
-		if row.profs ~= "" then return row.profs, 0.6, 0.9, 1 end
-		return "|cff666666no professions shared|r"
-	end
-	if key == "rankIndex" then return "" end
-	if key == "where" then
-		if row.online then return "Online", 0.25, 1, 0.25 end
-		return row.where, 0.6, 0.6, 0.6
-	end
-	return tostring(row[key] or ""), shade, shade, shade
-end
-
 local function Cell(row, key)
-	if row.child then return ChildCell(row, key) end
+	if row.child then return Tab.ChildCell(row, key) end
 	if key == "name" then
 		local text
 		if row.mainName then
@@ -223,7 +160,7 @@ local function Cell(row, key)
 		end
 		if row.chars and #row.chars > 0 then
 			if not row.mainName and #row.alts == 0 then text = text .. " |cff999999+" .. #row.chars .. "|r" end
-			text = (Tab.expanded[row.full] and MINUS or PLUS) .. text
+			text = Tab.Sign(row.full) .. text
 		end
 		return text, ClassColor(row.classFile)
 	end
@@ -278,13 +215,7 @@ function Tab.Whisper(key)
 end
 
 local function Tooltip(_, r)
-	if r.child then
-		GameTooltip:AddLine(r.name, ClassColor(r.classFile))
-		GameTooltip:AddLine(string.format("Level %d %s, %s", r.level, r.class, r.rank), 1, 1, 1)
-		GameTooltip:AddLine(r.online and ("Online: " .. (r.zone or "")) or ("Last online: " .. r.where), 1, 1, 1)
-		GameTooltip:AddLine("Right-click to whisper or invite this character", 0.5, 0.5, 0.5)
-		return
-	end
+	if r.child then return Tab.ChildTooltip(r) end
 	GameTooltip:AddLine(r.name, ClassColor(r.classFile))
 	if r.mainName then GameTooltip:AddLine("Alt of " .. r.mainName .. " (" .. (r.mainRank or "") .. ")", 0.7, 0.7, 0.7) end
 	GameTooltip:AddLine(string.format("Level %d %s, %s", r.level, r.class, r.rank), 1, 1, 1)
