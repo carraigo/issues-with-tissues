@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.1
+
+**Performance**
+- **Roster:** each player's other characters are worked out once and kept until the roster, alts, professions or kills change, instead of on every redraw and scroll.
+
+**Refactoring**
+- The roster's +/- rows moved out of RosterTab.lua into their own file, RosterAlts.lua.
+- The raid builder is split in two: RaidBuilder.lua (line-ups, roles, invites) and RaidBuilderPage.lua (the page).
+
+**User experience**
+- **Roster:** rows you open with + stay open after a refresh, a /reload or a new session. People who leave the guild are dropped from the list.
+
 ## 1.5.0
 
 **Features**

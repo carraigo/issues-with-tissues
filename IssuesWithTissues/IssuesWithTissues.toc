@@ -3,7 +3,7 @@
 ## Notes: Guild tools for Issues with Tissues on WoW: Forever.
 ## Author: Issues with Tissues
 ## IconTexture: Interface\Icons\INV_Misc_Bandage_15
-## Version: 1.5.0
+## Version: 1.5.1
 ## X-Website: https://github.com/carraigo/issues-with-tissues
 ## SavedVariables: IwTDB
 ## SavedVariablesPerCharacter: IwTCharDB
@@ -26,6 +26,7 @@ Alts.lua
 Professions.lua
 ProfessionScan.lua
 RosterTab.lua
+RosterAlts.lua
 OfficerTab.lua
 GeneralTab.lua
 CraftersTab.lua
@@ -34,6 +35,7 @@ Kills.lua
 Sheet.lua
 RaidTab.lua
 RaidBuilder.lua
+RaidBuilderPage.lua
 News.lua
 QuestBuddies.lua
 Need.lua
