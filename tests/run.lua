@@ -2064,7 +2064,11 @@ test("diagnostics report: one string with errors, timings and usage, no names un
 	c.ns.Measure("test thing", function() end)
 	local text = c.ns.HandleSlash("report") or R.Build()
 	local s, json = R.Encode(R.Data())
-	assert(s:match("^IWT1%.[A-Za-z0-9+/=]+%.%x%x%x%x%x%x%x%x$"), "format")
+	assert(s:match("^IWT2%.[A-Za-z0-9+/=]+%.%x%x%x%x%x%x%x%x%.%x+$"), "format")
+	eq(#R.Seal(json), 16)
+	eq(s:match("%.(%x+)$"), R.Seal(json), "sealed")
+	assert(R.Seal(json:gsub('"errorTotal":1', '"errorTotal":0', 1)) ~= R.Seal(json), "an edit changes the seal")
+	eq(R.Seal('{"a":1}'), "0bcee3540f8758f5", "same seal as the site computes")
 	assert(json:find('"addon":"' .. c.ns.VERSION .. '"', 1, true))
 	assert(json:find("IssuesWithTissues/UI.lua:10: boom", 1, true), "error text, without the Interface/AddOns path")
 	assert(not json:find("Interface/AddOns", 1, true))
@@ -2410,7 +2414,9 @@ test("welcome: a first install gets the welcome card; an update gets What's new 
 	Welcome.Check()
 	eq(Welcome.shown, "What's new in Issues with Tissues")
 	local notes = Welcome.NotesSince("0.7.2")
-	eq(#notes, 2, "at most two versions"); eq(notes[1].version, c.ns.VERSION:match("^%d+%.%d+%.%d+"))
+	local newest -- the newest notes with something to show (a release can have none)
+	for _, n in ipairs(Welcome.NOTES) do if #Welcome.Lines(n) > 0 then newest = n.version break end end
+	eq(#notes, 2, "at most two versions"); eq(notes[1].version, newest)
 	eq(#Welcome.NotesSince(c.ns.VERSION), 0)
 	-- someone updating from an older version without seenVersion yet: What's new, not Welcome
 	c.env.IwTDB.seenVersion = nil
@@ -2445,6 +2451,12 @@ test("welcome: every release has What's new notes (keep Welcome.NOTES up to date
 	local W2 = c.ns.Welcome
 	local a, b, d = W2.ParseVersion(c.ns.VERSION)
 	eq(W2.NOTES[1].version, string.format("%d.%d.%d", a, b, d), "the newest notes are for this version")
+	if #W2.NOTES[1].lines == 0 then
+		c.env.IwTDB.seenVersion = W2.NOTES[2].version
+		W2.shown = nil
+		W2.Check()
+		eq(W2.shown, nil, "a release with nothing to show opens no card")
+	end
 end)
 
 test("welcome: officer-only notes show only to officers and the Guild Master", function()

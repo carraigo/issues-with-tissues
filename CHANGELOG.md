@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+
+**Functionality**
+- **Sealed diagnostics reports:** `/iwt report` now adds a seal (a keyed check of the report's contents). The website checks it and shows "Edited" on any report changed after the addon made it, and the GitHub issue it files is titled [EDITED]. Reports from older versions still open, marked as unsealed. Reports never change guild data; the seal just means what you read is what the addon wrote.
+
 ## 1.5.1
 
 **Performance**
