@@ -10,6 +10,7 @@ local Welcome = ns.RegisterModule("Welcome", {})
 ns.Welcome = Welcome
 
 Welcome.NOTES = {
+	{ version = "1.5.2", lines = {} }, -- nothing to show in game (the report seal is in the CHANGELOG only)
 	{ version = "1.5.1", lines = {
 		"Roster: rows you open with + stay open, even after a /reload or logging out.",
 	} },

@@ -6,14 +6,18 @@
 -- No chat, no log lines and no other players' names. This character's name only with
 -- "/iwt report name".
 --
--- Format: "IWT1." .. base64(JSON) .. "." .. Adler-32 of the JSON as 8 hex digits.
+-- Format: "IWT2." .. base64(JSON) .. "." .. Adler-32 of the JSON as 8 hex digits .. "." .. seal.
+-- The Adler-32 catches copy mistakes. The seal is a keyed hash of the JSON (16 hex digits) that
+-- the site checks, so a report edited by hand shows as "Edited". The key is in this file, so it
+-- stops casual edits, not someone who reads the code. Reports only ever become GitHub issues:
+-- nothing in them changes guild data. The site still reads old "IWT1." reports (no seal).
 
 local _, ns = ...
 
 local Report = ns.RegisterModule("Report", {})
 ns.Report = Report
 
-Report.PREFIX = "IWT1"
+Report.PREFIX = "IWT2"
 Report.SITE = "carraigo.github.io/iwt-stats/#report"
 Report.MAX_ERRORS = 15
 Report.MAX_PERF = 15
@@ -130,9 +134,28 @@ function Report.Adler32(s)
 	return string.format("%04x%04x", b, a)
 end
 
+-- Two lanes of a keyed multiplicative hash (Park-Miller style), plain arithmetic so the site can
+-- compute the same in JavaScript: every intermediate stays under 2^48, exact in a double.
+Report.SEAL_KEY = "IwT:soft-tissue:2b7f9e41c3"
+local LANES = { { mult = 48271, mod = 2147483647, start = 19 }, { mult = 40692, mod = 2147483399, start = 77 } }
+function Report.Seal(json)
+	local key, kn = Report.SEAL_KEY, #Report.SEAL_KEY
+	local out = {}
+	for li, lane in ipairs(LANES) do
+		local h = lane.start
+		for i = 1, kn do h = (h * lane.mult + key:byte(i) * 256 + li) % lane.mod end
+		for i = 1, #json do
+			h = (h * lane.mult + json:byte(i) * 256 + key:byte((i - 1) % kn + 1)) % lane.mod
+		end
+		for i = 1, kn do h = (h * lane.mult + key:byte(i)) % lane.mod end
+		out[li] = string.format("%08x", h)
+	end
+	return out[1] .. out[2]
+end
+
 function Report.Encode(data)
 	local json = Report.Json(data)
-	return Report.PREFIX .. "." .. Report.Base64(json) .. "." .. Report.Adler32(json), json
+	return Report.PREFIX .. "." .. Report.Base64(json) .. "." .. Report.Adler32(json) .. "." .. Report.Seal(json), json
 end
 
 ---------------------------------------------------------------------------
@@ -147,7 +170,7 @@ end
 function Report.Data(opts)
 	opts = opts or {}
 	local db = ns.db or { errors = {}, settings = {} }
-	local d = { v = 1, addon = ns.VERSION, time = ns.Now(), locale = GetLocale and GetLocale() or nil }
+	local d = { v = 2, addon = ns.VERSION, time = ns.Now(), locale = GetLocale and GetLocale() or nil }
 	if GetBuildInfo then
 		local version, build, _, iface = GetBuildInfo()
 		d.client = { version = version, build = build, interface = iface }
