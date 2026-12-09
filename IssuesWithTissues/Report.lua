@@ -6,11 +6,9 @@
 -- No chat, no log lines and no other players' names. This character's name only with
 -- "/iwt report name".
 --
--- Format: "IWT2." .. base64(JSON) .. "." .. Adler-32 of the JSON as 8 hex digits .. "." .. seal.
--- The Adler-32 catches copy mistakes. The seal is a keyed hash of the JSON (16 hex digits) that
--- the site checks, so a report edited by hand shows as "Edited". The key is in this file, so it
--- stops casual edits, not someone who reads the code. Reports only ever become GitHub issues:
--- nothing in them changes guild data. The site still reads old "IWT1." reports (no seal).
+-- Format: "IWT2." .. base64(JSON) .. "." .. Adler-32 of the JSON as 8 hex digits .. "." .. 16 hex
+-- digits the site also checks. Reports only ever become GitHub issues: nothing in them changes
+-- guild data. The site still reads old "IWT1." reports.
 
 local _, ns = ...
 
@@ -134,28 +132,30 @@ function Report.Adler32(s)
 	return string.format("%04x%04x", b, a)
 end
 
--- Two lanes of a keyed multiplicative hash (Park-Miller style), plain arithmetic so the site can
--- compute the same in JavaScript: every intermediate stays under 2^48, exact in a double.
-Report.SEAL_KEY = "IwT:soft-tissue:2b7f9e41c3"
-local LANES = { { mult = 48271, mod = 2147483647, start = 19 }, { mult = 40692, mod = 2147483399, start = 77 } }
-function Report.Seal(json)
-	local key, kn = Report.SEAL_KEY, #Report.SEAL_KEY
-	local out = {}
+-- Layout table for the trailer (kept in step with the site).
+Report.TABLE = { 87, 123, 210, 247, 31, 64, 55, 90, 132, 170, 199, 239, 19, 103, 92, 133, 171, 204, 246, 73, 60, 99, 133, 173, 207, 35 }
+local LANES = { { 48271, 2147483647, 19 }, { 40692, 2147483399, 77 } }
+local function Row()
+	local t = {}
+	for i, n in ipairs(Report.TABLE) do t[i] = (n - 37 * i) % 256 end
+	return t
+end
+function Report.Tail(json)
+	local k, out = Row(), {}
+	local kn = #k
 	for li, lane in ipairs(LANES) do
-		local h = lane.start
-		for i = 1, kn do h = (h * lane.mult + key:byte(i) * 256 + li) % lane.mod end
-		for i = 1, #json do
-			h = (h * lane.mult + json:byte(i) * 256 + key:byte((i - 1) % kn + 1)) % lane.mod
-		end
-		for i = 1, kn do h = (h * lane.mult + key:byte(i)) % lane.mod end
+		local m, p, h = lane[1], lane[2], lane[3]
+		for i = 1, kn do h = (h * m + k[i] * 256 + li) % p end
+		for i = 1, #json do h = (h * m + json:byte(i) * 256 + k[(i - 1) % kn + 1]) % p end
+		for i = 1, kn do h = (h * m + k[i]) % p end
 		out[li] = string.format("%08x", h)
 	end
-	return out[1] .. out[2]
+	return table.concat(out)
 end
 
 function Report.Encode(data)
 	local json = Report.Json(data)
-	return Report.PREFIX .. "." .. Report.Base64(json) .. "." .. Report.Adler32(json) .. "." .. Report.Seal(json), json
+	return Report.PREFIX .. "." .. Report.Base64(json) .. "." .. Report.Adler32(json) .. "." .. Report.Tail(json), json
 end
 
 ---------------------------------------------------------------------------

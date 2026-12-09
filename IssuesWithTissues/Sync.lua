@@ -43,8 +43,9 @@ end
 function Sync.Define(name, opts)
 	assert(not name:find("[\30\31=,]"), "bad set name")
 	opts = opts or {}
+	-- check(key, newData, oldRec, newRec): false, why turns a guildmate's record away (sanity checks).
 	Sync.sets[name] = { writer = opts.writer or "officer", max = opts.max,
-		version = opts.version or 1, upgrade = opts.upgrade }
+		version = opts.version or 1, upgrade = opts.upgrade, check = opts.check }
 end
 
 -- Bring a record up to its set's data version. False: it's from a newer version than ours.
@@ -111,12 +112,33 @@ function Sync.Accept(name, key, rec)
 		Sync.Heal(name, key, rec.rev)
 		return false
 	end
+	local check = Sync.sets[name].check
+	if check and not rec.deleted and rec.by ~= ns.PlayerName() then
+		local ok, why = check(key, rec.data, old and not old.deleted and old or nil, rec)
+		if not ok then
+			Sync.Rejected(name, key, rec, why)
+			return false
+		end
+	end
 	store[key] = rec
 	Sync.gen = Sync.gen + 1
 	Sync.Trim(name)
 	Sync.NoteTaken(name, key, rec)
 	ns.Send("SYNC_CHANGED", name, key, rec)
 	return true
+end
+
+-- Records turned away by a set's check, newest first (shown in /iwt bug): one line per record.
+Sync.REJECT_KEEP = 20
+function Sync.Rejected(name, key, rec, why)
+	local db = ns.db
+	db.rejected = db.rejected or {}
+	for _, r in ipairs(db.rejected) do
+		if r.set == name and r.who == key and r.rev == rec.rev then return end
+	end
+	table.insert(db.rejected, 1, { set = name, who = key, rev = rec.rev, why = why or "?", at = ns.Now() })
+	while #db.rejected > Sync.REJECT_KEEP do table.remove(db.rejected) end
+	ns.Log("sync: turned away %s for %s: %s", name, key, why or "?")
 end
 
 -- For the live log: new records are added up and logged once per burst ("Took 120 new records:

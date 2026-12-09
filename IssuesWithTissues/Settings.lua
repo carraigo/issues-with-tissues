@@ -41,15 +41,6 @@ Settings.OnChange("minimap", function() ns.UI.UpdateMinimapButton() end)
 Settings.OnChange("guildButton", function() ns.UI.UpdateGuildButton() end)
 Settings.OnChange("scale", function(v) ns.UI.SetScale(v) end)
 
--- Officers are rankIndex 0..officerMaxRank. Default 1 = Guild Master and Officer.
-function Settings.OfficerRankText()
-	local names = ns.Roster.RankNames()
-	local max = ns.db.settings.officerMaxRank
-	local list = {}
-	for i = 1, max + 1 do list[#list + 1] = names[i] or ("rank " .. i) end
-	return table.concat(list, ", ")
-end
-
 ---------------------------------------------------------------------------
 -- One builder per kind: (panel, def, y) -> the height used.
 ---------------------------------------------------------------------------
@@ -199,13 +190,7 @@ local function Build(panel)
 	end
 
 	y = y - 10
-	local officers = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	officers:SetPoint("TOPLEFT", 4, y)
-	officers:SetJustifyH("LEFT")
-	panel:SetScript("OnShow", function()
-		officers:SetText("Officer ranks (can write shared guild data): " .. Settings.OfficerRankText())
-	end)
-	officers:SetText("Officer ranks (can write shared guild data): " .. Settings.OfficerRankText())
+	local versionY = y
 	y = y - 36
 
 	local tools = {
@@ -225,8 +210,9 @@ local function Build(panel)
 		x = x + 122
 	end
 
+	-- Above the tool buttons, right-aligned (at the bottom it sat under them).
 	local version = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	version:SetPoint("BOTTOMRIGHT", -4, 4)
+	version:SetPoint("TOPRIGHT", -4, versionY - 2)
 	version:SetText("Issues with Tissues " .. ns.VERSION)
 end
 
