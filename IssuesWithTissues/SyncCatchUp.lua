@@ -57,11 +57,22 @@ local function Fingerprints(name, count)
 	local c = digestCache[name]
 	if not (c and c.gen == Sync.gen and c.store == store) then
 		local n, sum, keyHash, recHash = 0, 0, {}, {}
+		local seen = Sync.Seen(name) -- turned-away records count as held, so they aren't sent again
 		for key, r in pairs(store) do
 			n = n + 1
-			local h = Hash(key .. "\1" .. r.rev .. (r.deleted and "d" or ""))
+			local rev, deleted = r.rev, r.deleted
+			if seen and seen[key] then rev, deleted = seen[key], false end
+			local h = Hash(key .. "\1" .. rev .. (deleted and "d" or ""))
 			sum = (sum + h) % 2147483647
 			keyHash[key], recHash[key] = Hash(key), h
+		end
+		for key, rev in pairs(seen or {}) do
+			if not store[key] then
+				n = n + 1
+				local h = Hash(key .. "\1" .. rev)
+				sum = (sum + h) % 2147483647
+				keyHash[key], recHash[key] = Hash(key), h
+			end
 		end
 		c = { gen = Sync.gen, store = store, n = n, digest = n .. "." .. sum, keyHash = keyHash, recHash = recHash, split = {} }
 		digestCache[name] = c

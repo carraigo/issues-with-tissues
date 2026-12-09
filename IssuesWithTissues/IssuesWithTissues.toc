@@ -39,6 +39,7 @@ RaidBuilderPage.lua
 News.lua
 QuestBuddies.lua
 Need.lua
+NeedPage.lua
 Wishlist.lua
 Polls.lua
 Donations.lua

@@ -376,11 +376,35 @@ function ns.HandleSlash(msg)
 		cmd.fn(rest or "")
 		return
 	end
-	ns.Print("Commands:")
-	ns.Print("  /iwt - open or close the window")
-	for _, w in ipairs(ns.commandOrder) do
-		ns.Print("  /iwt %s - %s", w, ns.commands[w].help)
+	ns.Print("Commands (/iwt on its own opens or closes the window):")
+	for _, group in ipairs(ns.HelpGroups()) do
+		ns.Print("|cffffd100%s|r", group.title)
+		for _, w in ipairs(group.words) do ns.Print("  /iwt %s - %s", w, ns.commands[w].help) end
 	end
+end
+
+-- /iwt help, grouped. Commands not named here (a new one) go under Other, in the order made.
+ns.HELP_GROUPS = {
+	{ title = "Everyday", words = { "chat", "roster", "settings", "need", "craft", "wish", "raid", "alt", "inactive", "scale" } },
+	{ title = "Help and info", words = { "new", "tour", "welcome", "version", "update" } },
+	{ title = "Troubleshooting", words = { "sync", "bug", "report", "selftest", "perf" } },
+}
+function ns.HelpGroups()
+	local listed, placed, out = {}, {}, {}
+	for _, w in ipairs(ns.commandOrder) do listed[w] = true end
+	for _, g in ipairs(ns.HELP_GROUPS) do
+		local words = {}
+		for _, w in ipairs(g.words) do
+			if listed[w] and not placed[w] then words[#words + 1], placed[w] = w, true end
+		end
+		if #words > 0 then out[#out + 1] = { title = g.title, words = words } end
+	end
+	local other = {}
+	for _, w in ipairs(ns.commandOrder) do
+		if not placed[w] then other[#other + 1], placed[w] = w, true end
+	end
+	if #other > 0 then out[#out + 1] = { title = "Other", words = other } end
+	return out
 end
 
 SLASH_ISSUESWITHTISSUES1, SLASH_ISSUESWITHTISSUES2 = "/iwt", "/tissues"

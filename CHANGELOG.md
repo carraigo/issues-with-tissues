@@ -2,12 +2,19 @@
 
 ## 1.5.2
 
+**Performance**
+- **Turned-away records aren't fetched again:** catch-up counts a record it turned away as already seen, so guildmates who still hold it don't keep sending it every round.
+
+**Refactoring**
+- Need more is split in two like the raid builder: Need.lua (asks, who can go, pings) and NeedPage.lua (the page).
+
 **Functionality**
 - **Sealed diagnostics reports:** `/iwt report` now adds a seal (a keyed check of the report's contents). The website checks it and shows "Edited" on any report changed after the addon made it, and the GitHub issue it files is titled [EDITED]. Reports from older versions still open, marked as unsealed. Reports never change guild data; the seal just means what you read is what the addon wrote.
 - **Kill checks:** honourable kills shared by guildmates are checked before they count. A lifetime total that goes down, a number below zero, or a weekly total bigger than the lifetime total is turned away, and the last believable numbers stay. Turned-away numbers are listed with the sender's name in `/iwt bug`. The website only ever sees numbers that passed.
 
 **User experience**
 - **Settings:** the "Officer ranks" line is gone, and the addon version now sits above the tool buttons instead of hidden behind them.
+- **`/iwt help` is grouped:** Everyday, Help and info, and Troubleshooting, instead of one long list.
 
 ## 1.5.1
 

@@ -3692,7 +3692,7 @@ test("kills: impossible numbers from a guildmate are turned away and listed in /
 	local function Put(rev, hk, gain) return S.Accept("kills", "Vet", { rev = rev, by = "Vet", data = hk .. ";0;s;0;" .. gain }) end
 	assert(Put(t0, 1000, 0), "a first believable record")
 	eq(Put(t0 + 60, 999, 0), false, "lifetime can't go down")
-	eq(Put(t0 + 60, 1200, 0), true, "a normal gain")
+	eq(Put(t0 + 90, 1200, 0), true, "a normal gain")
 	eq(Put(t0 + 120, 99999, 0), true, "no speed limit for now")
 	eq(Put(t0 + 10 * 3600 + 60, -5, 0), false, "below zero")
 	eq(Put(t0 + 10 * 3600 + 120, 99999, 200000), false, "week more than lifetime")
@@ -3704,6 +3704,45 @@ test("kills: impossible numbers from a guildmate are turned away and listed in /
 	local bug = gm.ns.Diagnostics.BuildReport()
 	assert(bug:find("Turned away (3)", 1, true), bug:match("Turned away[^\n]*") or "no line")
 	eq(#gm.env.IwTDB.errors, 0)
+end)
+
+test("sync: a turned-away record counts as seen, so catch-up doesn't fetch it again", function()
+	local g = Guild2()
+	local gm, off = W.NewClient(base, "Gm", g), W.NewClient(base, "Offi", g)
+	local t0 = W.now
+	W.now = t0 + 3600
+	local good = { rev = t0, by = "Vet", data = "1000;0;s;0;0" }
+	local bad = { rev = t0 + 60, by = "Vet", data = "999;0;s;0;0" }
+	for _, c in ipairs({ gm, off }) do assert(c.ns.Sync.Accept("kills", "Vet", { rev = good.rev, by = good.by, data = good.data })) end
+	-- Offi is on an old version that took the bad one; Gm turns it away
+	off.env.IwTDB.sync.kills.records.Vet = bad
+	off.ns.Sync.gen = off.ns.Sync.gen + 1
+	assert(gm.ns.Sync.Digest("kills") ~= off.ns.Sync.Digest("kills"))
+	eq(gm.ns.Sync.Accept("kills", "Vet", { rev = bad.rev, by = bad.by, data = bad.data }), false)
+	eq(gm.ns.Sync.Digest("kills"), off.ns.Sync.Digest("kills"), "fingerprints match: nothing left to ask for")
+	eq(gm.ns.Kills.Of("Vet").hk, 1000, "still the believable record")
+	eq(#gm.env.IwTDB.rejected, 1)
+	eq(gm.ns.Sync.Accept("kills", "Vet", { rev = bad.rev, by = bad.by, data = bad.data }), false)
+	eq(#gm.env.IwTDB.rejected, 1, "listed once")
+	assert(gm.ns.Sync.Accept("kills", "Vet", { rev = t0 + 120, by = "Vet", data = "1100;0;s;0;0" }), "a later honest record is taken")
+	eq(gm.ns.Sync.Seen("kills"), nil, "nothing turned away is newer than what we hold")
+end)
+
+test("help: commands are grouped, every listed command once, hidden ones left out", function()
+	local c = W.NewClient(base, "Mem", Guild2())
+	local seen, titles = {}, {}
+	for _, g in ipairs(c.ns.HelpGroups()) do
+		titles[#titles + 1] = g.title
+		for _, w in ipairs(g.words) do
+			eq(seen[w], nil, w .. " listed once")
+			seen[w] = true
+		end
+	end
+	for _, w in ipairs(c.ns.commandOrder) do eq(seen[w], true, w .. " in help") end
+	eq(seen.clane, nil, "hidden stays hidden")
+	eq(titles[1], "Everyday"); eq(titles[#titles], "Troubleshooting", "no stray commands under Other")
+	c.ns.HandleSlash("help")
+	eq(#c.env.IwTDB.errors, 0)
 end)
 
 print(string.format("%d passed, %d failed", passed, failed))

@@ -114,6 +114,9 @@ function Sync.Accept(name, key, rec)
 	end
 	local check = Sync.sets[name].check
 	if check and not rec.deleted and rec.by ~= ns.PlayerName() then
+		for _, r in ipairs(ns.db.rejected or {}) do
+			if r.set == name and r.who == key and r.rev == rec.rev then return false end -- already turned away
+		end
 		local ok, why = check(key, rec.data, old and not old.deleted and old or nil, rec)
 		if not ok then
 			Sync.Rejected(name, key, rec, why)
@@ -138,7 +141,25 @@ function Sync.Rejected(name, key, rec, why)
 	end
 	table.insert(db.rejected, 1, { set = name, who = key, rev = rec.rev, why = why or "?", at = ns.Now() })
 	while #db.rejected > Sync.REJECT_KEEP do table.remove(db.rejected) end
+	Sync.gen = Sync.gen + 1 -- fingerprints now count it (Sync.Seen)
 	ns.Log("sync: turned away %s for %s: %s", name, key, why or "?")
+end
+
+-- The newest turned-away rev per key of a set, newer than the record we hold: catch-up counts
+-- these as seen, so our fingerprints match the guild's and nobody sends them again.
+function Sync.Seen(name)
+	local out
+	local store = Store(name)
+	for _, r in ipairs(ns.db and ns.db.rejected or {}) do
+		if r.set == name then
+			local have = store[r.who]
+			if (not have or have.rev < r.rev) and (not out or not out[r.who] or out[r.who] < r.rev) then
+				out = out or {}
+				out[r.who] = r.rev
+			end
+		end
+	end
+	return out
 end
 
 -- For the live log: new records are added up and logged once per burst ("Took 120 new records:
