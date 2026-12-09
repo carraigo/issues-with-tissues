@@ -9,7 +9,8 @@ ns.Kills = Kills
 -- Data version 2 (1.4.0-beta.2) adds this week's honorable kills: "hk;mobs;s;week;gain".
 -- A 1.3 client leaves version 2 records alone (and keeps the last version 1 copy it had).
 ns.Sync.Define("kills", { writer = "owner", version = 2,
-	upgrade = function(data) return data .. ";0;0" end })
+	upgrade = function(data) return data .. ";0;0" end,
+	check = function(...) return ns.Kills.Believable(...) end })
 
 -- "Total kills" in the game's statistics (it includes kills shared with a group). The combat
 -- log can't be used instead: this client forbids addons from registering for it.
@@ -48,6 +49,21 @@ function Kills.Decode(data)
 end
 ns.Record.Define("kills", { encode = Kills.Encode, decode = Kills.Decode,
 	sample = { hk = 12, mobs = 1500, source = "stat", week = 2968, gain = 4 } })
+
+---------------------------------------------------------------------------
+-- Sanity checks on a guildmate's numbers (the game can't vouch for them, so a changed addon
+-- could announce anything). A record that fails is turned away, the last believable one stays,
+-- and /iwt bug lists it. No speed limit for now: some battlegrounds may give a lot an hour.
+---------------------------------------------------------------------------
+function Kills.Believable(_, data, oldRec)
+	local k = Kills.Decode(data)
+	if not k then return false, "not readable" end
+	if k.hk < 0 or k.gain < 0 or k.mobs < 0 then return false, "below zero" end
+	if k.gain > k.hk then return false, string.format("week %d is more than lifetime %d", k.gain, k.hk) end
+	local old = oldRec and Kills.Decode(oldRec.data)
+	if old and k.hk < old.hk then return false, string.format("lifetime went down, %d to %d", old.hk, k.hk) end
+	return true
+end
 
 ---------------------------------------------------------------------------
 -- The week: Tissue Issuer of the Week is whoever gains the most honorable kills between two

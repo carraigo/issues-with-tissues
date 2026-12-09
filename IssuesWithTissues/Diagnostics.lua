@@ -210,6 +210,11 @@ function Diag.BuildReport()
 			S.lastAsk and (ns.Now() - S.lastAsk .. "s ago") or "never", S.lastAnswer and (ns.Now() - S.lastAnswer .. "s ago") or "never",
 			S.rounds or 0, tostring(S.catching), C.Queued(), C.throttled or 0, C.dropped or 0))
 		add("Saved data: " .. Diag.SizesText())
+		local rej = ns.db.rejected or {}
+		add(string.format("Turned away (%d):", #rej))
+		for _, r in ipairs(rej) do
+			add(string.format("  %s %s from %s: %s", date("%Y-%m-%d %H:%M", r.at), r.set, ns.Roster.DisplayName(r.who) or r.who, r.why))
+		end
 	end
 	add("")
 	add("Settings:")
